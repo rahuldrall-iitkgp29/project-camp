@@ -387,36 +387,16 @@ Invitation-to-login navigation preserves the invitation path in router state. Re
 
 ## Environment configuration
 
-Create `.env` at the repository root. The following values target the included local database and frontend; replace the secret and SMTP placeholders before running the API.
+Copy the template to `.env` at the repository root on a fresh checkout. Replace the JWT secret and SMTP placeholders before running the API. The template uses the project-local MongoDB instance, the API on `localhost:8000`, and the frontend on `localhost:5173`. [.env.example](.env.example)
 
-```dotenv
-NODE_ENV=development
-PORT=8000
-SERVER_URL=http://localhost:8000
-CORS_ORIGIN=http://localhost:5173
-
-MONGO_URI=mongodb://127.0.0.1:27018/pcb_development?replicaSet=rs0&directConnection=true
-MONGODB_TEST_URI=mongodb://127.0.0.1:27018/pcb_test?replicaSet=rs0&directConnection=true
-
-ACCESS_TOKEN_SECRET=replace-with-an-independent-random-secret
-ACCESS_TOKEN_EXPIRY=15m
-REFRESH_TOKEN_SECRET=replace-with-a-different-random-secret
-REFRESH_TOKEN_EXPIRY=10d
-
-MAILTRAP_SMTP_HOST=sandbox.smtp.mailtrap.io
-MAILTRAP_SMTP_PORT=2525
-MAILTRAP_SMTP_USER=replace-with-your-smtp-user
-MAILTRAP_SMTP_PASS=replace-with-your-smtp-password
-MAIL_FROM=Project Camp <no-reply@example.com>
-
-FORGOT_PASSWORD_REDIRECT_URL=http://localhost:5173/reset-password
-PROJECT_INVITATION_REDIRECT_URL=http://localhost:5173/invitations
+```sh
+cp .env.example .env
 ```
 
 | Variable                                                                               | Purpose and requirements                                                                                                         |
 | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `MONGO_URI`                                                                            | Required application connection string; `mongodb://` or `mongodb+srv://`; transactional topology required                        |
-| `MONGODB_TEST_URI`                                                                     | Required only for local integration/smoke tests; exact guarded target shown above                                                |
+| `MONGODB_TEST_URI`                                                                     | Required for local integration and smoke tests. Use the `pcb_test` URI in `.env.example`.                                        |
 | `ACCESS_TOKEN_SECRET`, `REFRESH_TOKEN_SECRET`                                          | Required, different secrets; production requires at least 32 characters each                                                     |
 | `ACCESS_TOKEN_EXPIRY`, `REFRESH_TOKEN_EXPIRY`                                          | Required positive duration strings such as `15m`, `1d`, or `10d`; unitless numeric strings are rejected                          |
 | `SERVER_URL`                                                                           | Required public API base used in verification links and attachment URLs                                                          |
@@ -440,35 +420,35 @@ Include `/api/v1` and omit a trailing slash. Vite embeds this setting at build t
 
 ## Local database setup
 
-### Windows runner
+### Ubuntu runner
 
-The repository includes a project-local MongoDB Community 8.0.34 runner for Windows x64. The installer checks for Windows 11 or Windows Server 2022 and the required Visual C++ x64 runtime DLLs. MongoDB also requires a supported CPU. The runner installs no Windows service and makes no system PATH change.
+The project-local runner installs MongoDB Community 8.0.34 on Ubuntu 22.04, 24.04, and 26.04 LTS for `x86_64` and `aarch64`. Ubuntu 26.04 uses the Ubuntu 24.04 archive for this release. The installer checks that `mongod` can execute before it places the binary in its final location. [MongoDB Ubuntu prerequisites](https://www.mongodb.com/docs/v8.0/tutorial/install-mongodb-on-ubuntu-tarball/) · [MongoDB platform requirements](https://www.mongodb.com/docs/v8.0/administration/production-notes/)
 
-```powershell
+The runner uses Bash, `flock` from `util-linux`, `curl`, CA certificates, `tar`, and standard Ubuntu core utilities. On a minimal Ubuntu 22.04 install, the MongoDB runtime libraries are `libcurl4` and `libssl3`. Use `libcurl4t64` and `libssl3t64` on 24.04 or 26.04.
+
+Run the following commands from the repository root as your regular user. The installer verifies the official archive against the SHA-256 pinned for the selected Ubuntu build and puts the binaries under `tools/mongodb/`. Only the project checkout is used for the MongoDB installation and service files.
+
+```sh
 npm run mongodb:install
 npm run mongodb:start
 npm run mongodb:status
 npm run mongodb:stop
 ```
 
-Run commands from the repository root. In PowerShell, `npm.cmd` avoids restrictions on `npm.ps1`. The npm MongoDB commands use a process-only execution-policy override for `scripts/mongodb.ps1`.
+| Item                 | Local setting                                    |
+| -------------------- | ------------------------------------------------ |
+| Server               | `127.0.0.1:27018`, replica set `rs0`, one member  |
+| Development database | `pcb_development`                                |
+| Integration database | `pcb_test`                                       |
+| Executable           | `tools/mongodb/8.0.34/bin/mongod`                  |
+| Data                 | `.local/mongodb-data/`                           |
+| Log                  | `.local/mongodb-logs/mongod.log`                  |
+| Runtime              | `.local/mongodb-runtime/` for the PID and locks  |
+| WiredTiger cache     | 0.25 GB                                          |
 
-Installation downloads the pinned [official MongoDB ZIP](https://fastdl.mongodb.org/windows/mongodb-windows-x86_64-8.0.34.zip), checks its official SHA-256 against the pinned checksum in the script, and refuses mismatches or partial installations. See [MongoDB Windows requirements](https://www.mongodb.com/docs/v8.0/tutorial/install-mongodb-on-windows/) for platform prerequisites.
+Start launches `mongod` in the background, initializes an unconfigured replica set, and waits for PRIMARY. Stop checks the executable and arguments in `/proc` and confirms the instance's PID and server settings before requesting graceful shutdown. The data directory persists across restarts. Management commands acquire an exclusive lock.
 
-| Item                 | Local setting                                                      |
-| -------------------- | ------------------------------------------------------------------ |
-| Server               | `127.0.0.1:27018`, replica set `rs0`, one member                   |
-| Development database | `pcb_development`                                                  |
-| Integration database | `pcb_test`                                                         |
-| Executable           | `tools/mongodb/mongodb-win32-x86_64-windows-8.0.34/bin/mongod.exe` |
-| Data                 | `.local/mongodb-data/`                                             |
-| Logs                 | `.local/mongodb-logs/mongod.log`, `stdout.log`, `stderr.log`       |
-| Config and ownership | `.local/mongodb-runtime/mongod.cfg`, `instance.json`               |
-| WiredTiger cache     | 0.25 GB                                                            |
-
-Start launches a hidden background process, initializes only an unconfigured replica set, and waits for PRIMARY. Existing replica configuration and data are retained. Stop verifies the recorded process identity, executable, start time, and server configuration before graceful shutdown. An ownership or port mismatch causes a refusal rather than terminating an unrelated process. Management operations are serialized by a lock.
-
-This local instance binds to loopback and has no authentication. Binaries, database files, logs, and runtime records are Git-ignored.
+This development instance uses loopback TCP with authentication and Unix sockets disabled. Binaries, database files, logs, and runtime records are Git-ignored.
 
 ### Development and test targets
 
@@ -478,26 +458,30 @@ This local instance binds to loopback and has no authentication. Binaries, datab
 
 Integration tests read only `MONGODB_TEST_URI`, with a process-level value taking precedence over the root `.env`. They never fall back to `MONGO_URI` or the old `MONGO_TEST_URI` name. The guard allows only `127.0.0.1:27018/pcb_test` with `replicaSet=rs0` and `directConnection=true` (either option order). Credentials, extra options, alternate hosts, and other databases are rejected. It also verifies the actual server's data/log paths, loopback binding, single-member configuration, and PRIMARY state.
 
-On macOS/Linux or with another replica set, configure `MONGO_URI` and use `npm run dev`/`npm start`. The included Windows lifecycle commands do not apply there. The guarded integration suite and `dev:local` additionally require the project-specific local server configuration; they are not general remote-database tools.
+For a separately managed replica set or sharded cluster, configure `MONGO_URI` and use `npm run dev` or `npm start`. The guarded integration suite and `dev:local` use the project-specific server settings listed above, including the exact data and log paths in this checkout.
 
 ### Troubleshooting
 
-| Problem                                   | Check                                                                                            |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Connection refused                        | Start the local database, then run `mongodb:status`                                              |
-| Port 27018 occupied or ownership mismatch | Inspect the listener/process; do not reuse the ownership file for another MongoDB instance       |
-| Missing DLL / `0xC0000135`                | Check the Visual C++ x64 runtime and `stderr.log`; prerequisites are not installed automatically |
-| Replica election/configuration failure    | Inspect status and `mongod.log`; retain the data directory and existing replica configuration    |
-| Integration refuses existing collections  | Inspect `pcb_test`; tests intentionally refuse existing application collections, even empty ones |
-| Integration lock remains after a crash    | Check the PID in `.local/mongodb-runtime/integration.lock` before removing a stale lock          |
-| API fails configuration validation        | Correct the named missing/invalid variables without printing credentials                         |
-| Browser cookies do not work locally       | Use `localhost` for both frontend and API; check the exact CORS origin and frontend API URL      |
+| Problem                                   | Check                                                                                           |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Connection refused                        | Run `npm run mongodb:start`, then `npm run mongodb:status`.                                      |
+| Port 27018 occupied or ownership mismatch | Inspect the listener with `ss -ltnp 'sport = :27018'` and the PID in `mongod.pid`.                |
+| MongoDB binary fails to execute           | Check CPU support and Ubuntu runtime libraries. `ldd tools/mongodb/8.0.34/bin/mongod` shows missing libraries on an installed binary. |
+| Replica election/configuration failure    | Inspect `.local/mongodb-logs/mongod.log` and retain the existing data directory.                  |
+| Integration refuses existing collections  | Inspect `pcb_test`. Tests require application collections to be absent before they start.       |
+| Integration lock remains after a crash    | Check the PID in `.local/mongodb-runtime/integration.lock` before removing a stale lock.          |
+| API fails configuration validation        | Correct the named missing or invalid variables without printing credentials.                     |
+| Browser cookies do not work locally       | Use `localhost` for both frontend and API. Check the exact CORS origin and frontend API URL.     |
 
 ## Development commands and testing
 
 | Command from the root                 | Purpose                                                                    |
 | ------------------------------------- | -------------------------------------------------------------------------- |
 | `npm ci` / `npm --prefix frontend ci` | Install locked backend/frontend dependencies                               |
+| `npm run mongodb:install`             | Download and verify project-local MongoDB Community for Ubuntu              |
+| `npm run mongodb:start`               | Start the project-local replica set and wait for PRIMARY                    |
+| `npm run mongodb:status`              | Verify the running replica set and print its status                         |
+| `npm run mongodb:stop`                | Gracefully stop the project-local `mongod`                                  |
 | `npm run dev:local`                   | Start the API against guarded local development MongoDB                    |
 | `npm run dev`                         | Start the API with nodemon using `MONGO_URI`                               |
 | `npm start`                           | Start the API without nodemon                                              |

@@ -26,7 +26,7 @@ Any verified user can create a project and becomes its Admin. Admins manage the 
 
 ## Getting started
 
-Use Node.js **20.19+**; Node 24 LTS is recommended. MongoDB must run as a replica set or sharded cluster because project writes use transactions. The included Windows setup installs MongoDB Community 8.0.34 locally.
+Use Ubuntu LTS and **Node.js 24 LTS (24.15 or newer)**. With nvm, run `nvm install` and `nvm use` from the repository root to select Node 24. MongoDB project writes require a replica set or sharded cluster. The local runner installs MongoDB Community 8.0.34 under this checkout. See [supported Ubuntu releases and prerequisites](PRD.md#ubuntu-runner).
 
 Install dependencies from the repository root:
 
@@ -35,11 +35,17 @@ npm ci
 npm --prefix frontend ci
 ```
 
-Create a root `.env` using the [configuration example in PRD.md](PRD.md#environment-configuration). Set separate JWT secrets, your SMTP credentials, and the local URLs shown there. The frontend defaults to `http://localhost:8000/api/v1`.
+Create the local environment file on a fresh checkout.
 
-On Windows, install and start the project-local database:
+```sh
+cp .env.example .env
+```
 
-```powershell
+In `.env`, set two independent JWT secrets and your SMTP credentials. The example uses the frontend at `http://localhost:5173` and the API at `http://localhost:8000/api/v1`. See [environment configuration](PRD.md#environment-configuration).
+
+Install and start the project-local database.
+
+```sh
 npm run mongodb:install
 npm run mongodb:start
 npm run mongodb:status
@@ -59,7 +65,7 @@ npm --prefix frontend run dev
 
 Open **http://localhost:5173**. With the example configuration, the API runs at **http://localhost:8000**. Use `localhost` for both browser URLs so the cookie setup stays consistent.
 
-`dev:local` uses the local `pcb_development` database and leaves `.env` unchanged. For a separately configured MongoDB replica set, use `npm run dev` or `npm start`; both use `MONGO_URI`. See [local database setup](PRD.md#local-database-setup) for platform details and troubleshooting. In PowerShell, use `npm.cmd` if execution policy blocks `npm.ps1`.
+`dev:local` uses `pcb_development`. For a separately configured replica set or sharded cluster, set `MONGO_URI` and use `npm run dev` or `npm start`. Run `npm run mongodb:stop` to stop the project-local database after development. See [local database setup](PRD.md#local-database-setup) for troubleshooting.
 
 ## Repository layout
 
@@ -77,11 +83,12 @@ README.md       Repository overview and quick start
 
 ```sh
 npm test
+npm run mongodb:smoke
 npm run test:integration
 npm --prefix frontend run build
 ```
 
-The integration suite needs the project-local replica set and `MONGODB_TEST_URI` configured as described in the PRD. It uses `pcb_test`, separate from development data. Email delivery is mocked in automated tests.
+The smoke and integration checks use `pcb_test` on the project-local replica set. The root `.env.example` provides `MONGODB_TEST_URI`. Email delivery is mocked in automated tests.
 
 The frontend build is written to `frontend/dist`. The API runs with `npm start`. See [deployment notes](PRD.md#deployment-and-current-limitations) before hosting them.
 

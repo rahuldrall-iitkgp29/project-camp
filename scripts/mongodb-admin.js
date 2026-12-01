@@ -1,19 +1,18 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import mongoose from "mongoose";
 import {
-  runtimeDirectory,
   loadTestUri,
   verifyLocalServer,
   verifyTestConnection,
 } from "./lib/mongodb-test.js";
 
-const action = process.argv[2];
+const [, , action, pidArgument] = process.argv;
 if (!["init", "status", "stop", "smoke"].includes(action))
   throw new Error("Expected init, status, stop or smoke.");
+const pid = Number(pidArgument);
+assert(Number.isSafeInteger(pid) && pid > 0, "Expected an owned mongod PID.");
 const client = new mongoose.mongo.MongoClient(
   "mongodb://127.0.0.1:27018/pcb_test?directConnection=true",
   {
@@ -26,16 +25,11 @@ try {
   await client.connect();
   const admin = client.db("admin");
   const parsed = await verifyLocalServer(client, { primary: false });
-  const state = JSON.parse(
-    fs
-      .readFileSync(path.join(runtimeDirectory, "instance.json"), "utf8")
-      .replace(/^\uFEFF/, ""),
-  );
   const serverStatus = await admin.command({ serverStatus: 1 });
   assert.equal(
     serverStatus.pid,
-    state.pid,
-    "Server PID does not match the instance started by mongodb.ps1",
+    pid,
+    "Server PID does not match the project-owned mongod process",
   );
   if (action === "init") {
     try {
@@ -64,7 +58,7 @@ try {
     }
   }
   if (action === "stop") {
-    // The PowerShell owner checks and this PID/config check must both pass.
+    // Verify the connected server's configuration and PID before shutdown.
     try {
       await admin.command({ shutdown: 1, timeoutSecs: 10 });
     } catch (error) {

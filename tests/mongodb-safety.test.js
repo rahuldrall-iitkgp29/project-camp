@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import path from "node:path";
 import { it } from "node:test";
 import {
+  projectRoot,
   testUri,
   validateTestUri,
   loadTestUri,
@@ -77,4 +79,23 @@ it("refuses cleanup on the wrong database or an unverified server", async () => 
     }),
   };
   await assert.rejects(verifyLocalServer(client), /runtime configuration/);
+});
+
+it("requires the exact project data and log paths on Ubuntu", async () => {
+  const parsed = {
+    net: { bindIp: "127.0.0.1", port: 27018 },
+    replication: { replSet: "rs0" },
+    storage: { dbPath: path.join(projectRoot, ".local/mongodb-data") },
+    systemLog: {
+      path: path.join(projectRoot, ".local/mongodb-logs/mongod.log"),
+    },
+  };
+  const client = { db: () => ({ command: async () => ({ parsed }) }) };
+  assert.equal(await verifyLocalServer(client, { primary: false }), parsed);
+
+  parsed.storage.dbPath = path.join(projectRoot, ".local/MongoDB-data");
+  await assert.rejects(
+    verifyLocalServer(client, { primary: false }),
+    /runtime configuration/,
+  );
 });

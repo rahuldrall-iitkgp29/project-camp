@@ -13,6 +13,7 @@ frontend/dist/
 build/
 
 # Temporary, scratch and test artifacts
+/report.md
 scratch/
 test-eval.js
 notes.txt

@@ -50,15 +50,14 @@ export async function verifyLocalServer(client, { primary = true } = {}) {
   const { parsed } = await admin.command({ getCmdLineOpts: 1 });
   const expectedData = path.join(projectRoot, ".local/mongodb-data");
   const expectedLog = path.join(projectRoot, ".local/mongodb-logs/mongod.log");
-  const samePath = (actual, expected) =>
-    typeof actual === "string" &&
-    path.resolve(actual).toLowerCase() === path.resolve(expected).toLowerCase();
+  const replicaSet =
+    parsed.replication?.replSetName ?? parsed.replication?.replSet;
   if (
     parsed.net?.bindIp !== "127.0.0.1" ||
     parsed.net?.port !== 27018 ||
-    parsed.replication?.replSetName !== "rs0" ||
-    !samePath(parsed.storage?.dbPath, expectedData) ||
-    !samePath(parsed.systemLog?.path, expectedLog)
+    replicaSet !== "rs0" ||
+    parsed.storage?.dbPath !== expectedData ||
+    parsed.systemLog?.path !== expectedLog
   ) {
     throw new Error(
       "MongoDB runtime configuration is not this project's isolated loopback replica set.",
